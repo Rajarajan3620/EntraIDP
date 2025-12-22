@@ -142,6 +142,21 @@ When `TenantType` is set to `External`:
 - The library ensures the Authority URL ends with `/v2.0` (required for OIDC discovery in CIAM).
 - You should provide the CIAM-specific instance URL (e.g., `https://{domain}.ciamlogin.com/`).
 
+### 3. API Protection (Bearer Token Validation)
+
+#### .NET 8 (Web API)
+```csharp
+// In Program.cs
+builder.Services.AddAzureAdBearer(builder.Configuration); 
+// Or use proper overload if you have the config object
+```
+
+#### .NET Framework 4.7.2 (OWIN)
+```csharp
+// In Startup.Configuration
+app.UseAzureAdBearer(config);
+```
+
 ## Accessing User Information
 
 Retrieve user claims easily in Controllers or Views:
@@ -154,4 +169,8 @@ var email = User.GetEmail();
 var name = User.GetName();
 var oid = User.GetObjectId();
 var tid = User.GetTenantId();
+
+// NEW: Get Access Token (to call downstream APIs)
+var accessToken = User.GetAccessToken();
 ```
+

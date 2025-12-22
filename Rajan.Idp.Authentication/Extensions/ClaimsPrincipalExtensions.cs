@@ -45,6 +45,14 @@ public static class ClaimsPrincipalExtensions
             ?? principal?.FindFirst("http://schemas.microsoft.com/identity/claims/tenantid")?.Value;
     }
 
+    /// <summary>
+    /// Gets the Access Token from claims (if saved during authentication).
+    /// </summary>
+    public static string? GetAccessToken(this ClaimsPrincipal principal)
+    {
+        return principal?.FindFirst("access_token")?.Value;
+    }
+
 
     #region IPrincipal Extensions (for .NET 4.7 HttpContext.Current.User)
 

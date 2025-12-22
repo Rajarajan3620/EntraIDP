@@ -43,7 +43,21 @@ public static class OwinAppBuilderExtensions
             },
             Notifications = new OpenIdConnectAuthenticationNotifications
             {
-                AuthenticationFailed = OnAuthenticationFailed
+                AuthenticationFailed = OnAuthenticationFailed,
+                SecurityTokenValidated = async n =>
+                {
+                    // Unify token retrieval: Save Access Token as a claim
+                    // This matches the simplified approach for .NET Core where we might also ensure it's available.
+                    if (!string.IsNullOrEmpty(n.ProtocolMessage.AccessToken))
+                    {
+                        var identity = n.AuthenticationTicket.Identity;
+                        if (!identity.HasClaim(c => c.Type == "access_token"))
+                        {
+                            identity.AddClaim(new System.Security.Claims.Claim("access_token", n.ProtocolMessage.AccessToken));
+                        }
+                    }
+                    await Task.FromResult(0);
+                }
             }
         };
 
@@ -58,6 +72,33 @@ public static class OwinAppBuilderExtensions
         context.HandleResponse();
         context.Response.Write(context.Exception.Message);
         return Task.FromResult(0);
+    }
+
+    /// <summary>
+    /// Configures the application to use Azure AD Bearer Authentication (for APIs).
+    /// </summary>
+    public static void UseAzureAdBearer(this IAppBuilder app, AzureAdConfig config)
+    {
+        string authority = $"{config.Instance}{config.TenantId}";
+        if (config.TenantType == TenantType.External && !authority.EndsWith("/v2.0"))
+        {
+             authority = authority.TrimEnd('/') + "/v2.0";
+        }
+
+        app.UseWindowsAzureActiveDirectoryBearerAuthentication(
+            new Microsoft.Owin.Security.ActiveDirectory.WindowsAzureActiveDirectoryBearerAuthenticationOptions
+            {
+                Tenant = config.TenantId, // Note: For WAAD Bearer, Tenant is mainly for discovery if Audience validation is standard.
+                TokenValidationParameters = new Microsoft.IdentityModel.Tokens.TokenValidationParameters
+                {
+                    ValidAudience = config.ClientId,
+                    ValidateIssuer = config.ValidateIssuer,
+                    ValidIssuer = config.ValidateIssuer ? authority : null, // If validating, must match. 
+                    // Note: We might need to ensure 'authority' is exactly what's in the token 'iss' claim.
+                },
+                // For manual authority setting if needed:
+                // MetadataAddress = $"{authority}/.well-known/openid-configuration"
+            });
     }
 }
 #endif
