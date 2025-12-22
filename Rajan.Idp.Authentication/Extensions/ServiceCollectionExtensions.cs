@@ -25,6 +25,7 @@ public static class ServiceCollectionExtensions
                 options.ClientId = config.ClientId;
                 options.CallbackPath = config.CallbackPath;
                 options.SignedOutCallbackPath = config.SignedOutCallbackPath;
+                options.TokenValidationParameters.ValidateIssuer = config.ValidateIssuer;
                 
                 // Allow user to override or add extra config (e.g. events)
                 configureOptions?.Invoke(options);

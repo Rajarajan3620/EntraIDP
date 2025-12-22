@@ -1,6 +1,6 @@
 # Rajan.Idp.Authentication
 
-This library simplifies Azure External Tenant (Entra External ID) integration for .NET applications. It supports both .NET 8 (via `Microsoft.Identity.Web`) and .NET Framework 4.7.2+ (via OWIN).
+This library simplifies Azure External Tenant (Entra External ID) and Workforce Tenant integration for .NET applications. It supports both .NET 8 (via `Microsoft.Identity.Web`) and .NET Framework 4.7.2+ (via OWIN).
 
 ## Installation
 
@@ -10,119 +10,148 @@ Install the package via NuGet:
 Install-Package Rajan.Idp.Authentication
 ```
 
+## Supported Tenant Types
+
+The library supports two tenant types:
+1.  **Workforce** (Default): Standard Azure AD tenants.
+2.  **External**: Microsoft Entra External ID (CIAM) tenants.
+
 ## Usage
 
-### .NET 8 (MVC / Web API)
+### 1. .NET 8 (MVC / Web API)
 
-1.  Add the configuration to `appsettings.json`:
+#### Configuration (`appsettings.json`)
 
-    ```json
-    "AzureAd": {
-      "Instance": "https://login.microsoftonline.com/",
-      "TenantId": "your-tenant-id",
-      "ClientId": "your-client-id",
-      "CallbackPath": "/signin-oidc",
-      "SignedOutCallbackPath": "/signout-callback-oidc"
-    }
-    ```
+**For Workforce Tenant (Standard):**
+```json
+"AzureAd": {
+  "Instance": "https://login.microsoftonline.com/",
+  "TenantId": "your-tenant-id",
+  "ClientId": "your-client-id",
+  "CallbackPath": "/signin-oidc",
+  "SignedOutCallbackPath": "/signout-callback-oidc",
+  "TenantType": "Workforce",
+  "ValidateIssuer": false
+}
+```
 
-2.  Register the service in `Program.cs`:
+**For External Tenant (Customer / CIAM):**
+```json
+"AzureAd": {
+  "Instance": "https://your-tenant-subdomain.ciamlogin.com/",
+  "TenantId": "your-tenant-id",
+  "ClientId": "your-client-id",
+  "CallbackPath": "/signin-oidc",
+  "SignedOutCallbackPath": "/signout-callback-oidc",
+  "TenantType": "External",
+  "ValidateIssuer": false 
+}
+```
 
-    ```csharp
-    using Rajan.Idp.Authentication.Extensions;
+#### Registration (`Program.cs`)
 
-    var builder = WebApplication.CreateBuilder(args);
+```csharp
+using Rajan.Idp.Authentication.Extensions;
+using Rajan.Idp.Authentication.Models;
 
-    // Add Azure External Auth
-    builder.Services.AddAzureExternalAuth(builder.Configuration);
+var builder = WebApplication.CreateBuilder(args);
 
-    var app = builder.Build();
-    // ...
-    ```
+// Option 1: Load from Configuration (Recommended)
+// This will automatically read TenantType and ValidateIssuer from appsettings.json
+builder.Services.AddAzureExternalAuth(builder.Configuration);
 
-### .NET Framework 4.7.2 (MVC / WebForms with OWIN)
+// Option 2: Manual Configuration
+/*
+builder.Services.AddAzureExternalAuth(new AzureAdConfig
+{
+    Instance = "https://your-tenant.ciamlogin.com/",
+    TenantId = "your-tenant-id",
+    ClientId = "your-client-id",
+    TenantType = TenantType.External,
+    ValidateIssuer = false
+});
+*/
 
-1.  Ensure you have an OWIN Startup class.
-2.  Configure authentication in `Startup.cs`:
+var app = builder.Build();
+// ...
+```
 
-    ```csharp
-    using Rajan.Idp.Authentication.Extensions;
-    using Rajan.Idp.Authentication.Models;
-    using Owin;
+### 2. .NET Framework 4.7.2 (OWIN)
 
-    public class Startup
+#### Configuration (`Startup.cs`)
+
+```csharp
+using Rajan.Idp.Authentication.Extensions;
+using Rajan.Idp.Authentication.Models;
+using Owin;
+
+public class Startup
+{
+    public void Configuration(IAppBuilder app)
     {
-        public void Configuration(IAppBuilder app)
+        // Example for External Tenant
+        var config = new AzureAdConfig
         {
-            var config = new AzureAdConfig
-            {
-                Instance = "https://login.microsoftonline.com/",
-                TenantId = "your-tenant-id",
-                ClientId = "your-client-id",
-                CallbackPath = "/signin-oidc", // Ensure this matches Azure App Registration
-                SignedOutCallbackPath = "/signout-callback-oidc"
-            };
+            Instance = "https://your-tenant.ciamlogin.com/", // Critical for CIAM
+            TenantId = "your-tenant-id",
+            ClientId = "your-client-id",
+            CallbackPath = "/signin-oidc",
+            SignedOutCallbackPath = "/signout-callback-oidc",
+            
+            // NEW: Specify Tenant Type
+            TenantType = TenantType.External,
+            
+            // NEW: Control Issuer Validation
+            ValidateIssuer = false
+        };
 
-            app.UseAzureExternalAuth(config);
-        }
+        app.UseAzureExternalAuth(config);
     }
-    ```
+}
+```
+
+## Features
+
+### ValidateIssuer
+You can now control issuer validation using the `ValidateIssuer` property.
+- `false` (default): Useful for multi-tenant apps or when the issuer URL might vary.
+- `true`: **Recommended for Production**. Stricter security; requires the issuer in the token to match the expected authority exactly.
+
+### Production Configuration Example (Best Practice)
+
+For production, you should enable strict security settings.
+
+```json
+"AzureAd": {
+  "Instance": "https://login.microsoftonline.com/",
+  "TenantId": "your-prod-tenant-id",
+  "ClientId": "your-prod-client-id",
+  "CallbackPath": "/signin-oidc",
+  "SignedOutCallbackPath": "/signout-callback-oidc",
+  
+  // Set to External if using CIAM
+  "TenantType": "Workforce",
+  
+  // CRITICAL: Enable issuer validation in production
+  "ValidateIssuer": true
+}
+```
+
+### TenantType.External
+When `TenantType` is set to `External`:
+- The library ensures the Authority URL ends with `/v2.0` (required for OIDC discovery in CIAM).
+- You should provide the CIAM-specific instance URL (e.g., `https://{domain}.ciamlogin.com/`).
 
 ## Accessing User Information
 
-You can use the provided extension methods on `ClaimsPrincipal` (e.g., `User` in Controllers) to easily retrieve user details:
+Retrieve user claims easily in Controllers or Views:
 
 ```csharp
 using Rajan.Idp.Authentication.Extensions;
 
-// In a Controller or View
+// Get common claims
 var email = User.GetEmail();
 var name = User.GetName();
 var oid = User.GetObjectId();
 var tid = User.GetTenantId();
-
-// For .NET 4.7 (WebForms/MVC) using HttpContext.Current.User
-// using Rajan.Idp.Authentication.Extensions;
-// var email = HttpContext.Current.User.GetEmail();
-```
-
-## Customizing Authentication (Adding Claims)
-
-You can hook into the authentication events to add custom claims (e.g., from a database) or modify the configuration.
-
-### .NET 8 Example
-
-```csharp
-builder.Services.AddAzureExternalAuth(builder.Configuration, options =>
-{
-    options.Events.OnTokenValidated = async context =>
-    {
-        var claimsIdentity = (ClaimsIdentity)context.Principal.Identity;
-        
-        // Add a custom claim
-        claimsIdentity.AddClaim(new Claim("my_custom_claim", "custom_value"));
-        
-        await Task.CompletedTask;
-    };
-});
-```
-
-### .NET 4.7.2 Example
-
-```csharp
-app.UseAzureExternalAuth(config, options =>
-{
-    options.Notifications = new OpenIdConnectAuthenticationNotifications
-    {
-        SecurityTokenValidated = async context =>
-        {
-            var claimsIdentity = (ClaimsIdentity)context.AuthenticationTicket.Identity;
-            
-            // Add a custom claim
-            claimsIdentity.AddClaim(new Claim("my_custom_claim", "custom_value"));
-            
-            await Task.CompletedTask;
-        }
-    };
-});
 ```

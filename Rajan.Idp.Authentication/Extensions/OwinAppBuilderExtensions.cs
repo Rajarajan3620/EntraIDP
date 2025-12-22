@@ -19,17 +19,27 @@ public static class OwinAppBuilderExtensions
 
         app.UseCookieAuthentication(new CookieAuthenticationOptions());
 
+        string authority = $"{config.Instance}{config.TenantId}";
+        if (config.TenantType == TenantType.External)
+        {
+            // Ensure v2.0 endpoint for External (CIAM) tenants
+            if (!authority.EndsWith("/v2.0"))
+            {
+                authority = authority.TrimEnd('/') + "/v2.0";
+            }
+        }
+
         var options = new OpenIdConnectAuthenticationOptions
         {
             ClientId = config.ClientId,
-            Authority = $"{config.Instance}{config.TenantId}",
+            Authority = authority,
             RedirectUri = config.CallbackPath, // Note: In OWIN this is usually the full URL, but here we might need to handle it carefully or expect full URL in config.
             PostLogoutRedirectUri = config.SignedOutCallbackPath,
             Scope = config.Scopes,
             ResponseType = "code id_token",
             TokenValidationParameters = new Microsoft.IdentityModel.Tokens.TokenValidationParameters
             {
-                ValidateIssuer = false // For multi-tenant, or validate against specific tenant
+                ValidateIssuer = config.ValidateIssuer // For multi-tenant, false is common; for single tenant, true is safer
             },
             Notifications = new OpenIdConnectAuthenticationNotifications
             {

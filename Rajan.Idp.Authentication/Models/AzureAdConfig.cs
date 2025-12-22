@@ -31,4 +31,15 @@ public class AzureAdConfig
     /// The scopes to request (e.g., "openid profile").
     /// </summary>
     public string Scopes { get; set; } = "openid profile";
+
+    /// <summary>
+    /// The type of tenant (Workforce or External).
+    /// Default is Workforce.
+    /// </summary>
+    public TenantType TenantType { get; set; } = TenantType.Workforce;
+
+    /// <summary>
+    /// Whether to validate the issuer. Default is false.
+    /// </summary>
+    public bool ValidateIssuer { get; set; } = false;
 }
